@@ -1,6 +1,6 @@
 # Upstream Directus advisory review
 
-The `directus` workspace directory contains Outroll's `@outroll/directus-lts` package (version `1.1.3`). npm audit therefore evaluates upstream `directus` advisory version ranges against that synthetic package version. The corresponding `pnpm.auditConfig.ignoreGhsas` entries are reviewed exceptions, not blanket suppressions for transitive dependencies.
+The `directus` workspace directory contains Outroll's `@outroll/directus-lts` package (version `1.1.4`). npm audit therefore evaluates upstream `directus` advisory version ranges against that synthetic package version. The corresponding `pnpm.auditConfig.ignoreGhsas` entries are reviewed exceptions, not blanket suppressions for transitive dependencies.
 
 ## Fixed in the Directus 9.26 baseline
 

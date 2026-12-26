@@ -73,7 +73,7 @@ export default function getDatabase(): Knex {
 	validateEnv(requiredEnvVars);
 
 	const knexConfig: Knex.Config = {
-		client,
+		client: client === 'sqlite3' ? 'better-sqlite3' : client,
 		version,
 		searchPath,
 		connection: connectionString || connectionConfig,
@@ -101,7 +101,7 @@ export default function getDatabase(): Knex {
 		poolConfig.afterCreate = (conn: any, callback: any) => {
 			logger.trace('Enabling SQLite Foreign Keys support...');
 
-			conn.run('PRAGMA foreign_keys = ON');
+			conn.exec('PRAGMA foreign_keys = ON');
 
 			callback(null, conn);
 		};
@@ -223,6 +223,7 @@ export function getDatabaseClient(database?: Knex): DatabaseClient {
 		case 'Client_CockroachDB':
 			return 'cockroachdb';
 		case 'Client_SQLite3':
+		case 'Client_BetterSQLite3':
 			return 'sqlite';
 		case 'Client_Oracledb':
 		case 'Client_Oracle':

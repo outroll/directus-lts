@@ -88,7 +88,7 @@ const schema: SchemaOverview = {
 let db: Knex;
 
 beforeAll(async () => {
-	db = knex({ client: 'sqlite3', connection: { filename: ':memory:' }, useNullAsDefault: true });
+	db = knex({ client: 'better-sqlite3', connection: { filename: ':memory:' }, useNullAsDefault: true });
 
 	await db.schema.createTable('directus_roles', (table) => {
 		table.string('id').primary();

@@ -1,6 +1,6 @@
 {
 	"name": "@outroll/storage-driver-gcs",
-	"version": "10.0.1",
+	"version": "10.0.2",
 	"type": "module",
 	"scripts": {
 		"build": "tsc --build",
@@ -31,7 +31,7 @@
 	"dependencies": {
 		"@outroll/storage": "workspace:*",
 		"@outroll/utils": "workspace:*",
-		"@google-cloud/storage": "6.9.5"
+		"@google-cloud/storage": "8.4.0"
 	},
 	"devDependencies": {
 		"@outroll/tsconfig": "2.0.0",

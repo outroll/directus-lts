@@ -28,7 +28,7 @@ import path from 'path';
 import type { Plugin, RollupError, RollupOptions, OutputOptions as RollupOutputOptions } from 'rollup';
 import { rollup, watch as rollupWatch } from 'rollup';
 import esbuildDefault from 'rollup-plugin-esbuild';
-import styles from 'rollup-plugin-styler';
+import styles from './helpers/styles.js';
 import vueDefault from 'rollup-plugin-vue';
 import type { Language, RollupConfig, RollupMode } from '../types.js';
 import { getLanguageFromPath, isLanguage } from '../utils/languages.js';

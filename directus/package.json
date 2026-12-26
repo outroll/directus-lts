@@ -1,6 +1,6 @@
 {
 	"name": "@outroll/directus-lts",
-	"version": "1.1.3",
+	"version": "1.1.4",
 	"description": "Directus is a real-time API and App dashboard for managing SQL database content",
 	"type": "module",
 	"keywords": [

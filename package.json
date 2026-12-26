@@ -87,9 +87,9 @@
 			"argon2",
 			"esbuild",
 			"isolated-vm",
+			"better-sqlite3",
 			"oracledb",
 			"sharp",
-			"sqlite3",
 			"vue-demi"
 		],
 		"auditConfig": {
