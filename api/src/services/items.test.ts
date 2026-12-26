@@ -9,7 +9,7 @@ import { getDatabaseClient } from '../../src/database/index.js';
 import { ItemsService } from '../../src/services/index.js';
 import { sqlFieldFormatter, sqlFieldList } from '../__utils__/items-utils.js';
 import { systemSchema, userSchema } from '../__utils__/schemas.js';
-import { InvalidPayloadException } from '../exceptions/index.js';
+import { ForbiddenException, InvalidPayloadException } from '../exceptions/index.js';
 
 vi.mock('../env', async () => {
 	const actual = (await vi.importActual('../env')) as { default: Record<string, any> };
@@ -61,6 +61,7 @@ describe('Integration Tests', () => {
 
 	afterEach(() => {
 		tracker.reset();
+		vi.clearAllMocks();
 	});
 
 	describe('createOne', () => {
@@ -965,7 +966,7 @@ describe('Integration Tests', () => {
 		const item = { id: '6107c897-9182-40f7-b22e-4f044d1258d2', name: 'Item name toto', items: [] };
 
 		it.each(Object.keys(schemas))(
-			'%s updates relational field in one item without read permissions',
+			'%s refuses to update relational field in one item without read permissions',
 			async (schema) => {
 				const childTable = schemas[schema].tables[1];
 
@@ -1034,43 +1035,17 @@ describe('Integration Tests', () => {
 					schema: schemas[schema].schema,
 				});
 
-				const response = await itemsService.updateOne(
-					item.id,
-					{
-						items: [],
-					},
-					{ emitEvents: false }
-				);
+				await expect(
+					itemsService.updateOne(
+						item.id,
+						{
+							items: [],
+						},
+						{ emitEvents: false }
+					)
+				).rejects.toBeInstanceOf(ForbiddenException);
 
-				expect(tracker.history.select.length).toBe(4);
-				expect(tracker.history.select[0]!.bindings).toStrictEqual([item.id, 1]);
-
-				expect(tracker.history.select[0]!.sql).toBe(
-					`select "${table}"."id", "${table}"."name" from "${table}" where (("${table}"."id" in (?))) order by "${table}"."id" asc limit ?`
-				);
-
-				expect(tracker.history.select[1]!.bindings).toStrictEqual([item.id, 25000]);
-
-				expect(tracker.history.select[1]!.sql).toBe(
-					`select "${childTable}"."uploaded_by", "${childTable}"."id" from "${childTable}" where "${childTable}"."uploaded_by" in (?) order by "${childTable}"."id" asc limit ?`
-				);
-
-				expect(tracker.history.select[2]!.bindings).toStrictEqual([item.id, 1, 100]);
-
-				expect(tracker.history.select[2]!.sql).toBe(
-					`select "${childTable}"."id" from "${childTable}" where ("${childTable}"."uploaded_by" = ? and 1 = ?) order by "${childTable}"."id" asc limit ?`
-				);
-
-				expect(tracker.history.select[3]!.bindings).toStrictEqual([childItem.id, 1]);
-
-				expect(tracker.history.select[3]!.sql).toBe(
-					`select "${childTable}"."id", "${childTable}"."title", "${childTable}"."uploaded_by" from "${childTable}" where (("${childTable}"."id" in (?))) order by "${childTable}"."id" asc limit ?`
-				);
-
-				expect(tracker.history.update[0]!.bindings).toStrictEqual([null, childItem.id]);
-				expect(tracker.history.update[0]!.sql).toBe(`update "${childTable}" set "uploaded_by" = ? where "id" in (?)`);
-
-				expect(response).toStrictEqual(item.id);
+				expect(tracker.history.update).toHaveLength(0);
 			}
 		);
 	});
@@ -1097,7 +1072,9 @@ describe('Integration Tests', () => {
 				schema: schemas[schema].schema,
 			});
 
-			const itemsServiceCacheClearSpy = vi.spyOn(itemsService.cache, 'clear' as never).mockResolvedValue(() => vi.fn());
+			const itemsServiceCacheClearSpy = vi
+				.spyOn(itemsService.cache as NonNullable<typeof itemsService.cache>, 'clear')
+				.mockResolvedValue(undefined);
 
 			await itemsService.updateBatch(items);
 

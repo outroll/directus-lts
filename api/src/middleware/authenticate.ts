@@ -62,6 +62,7 @@ export const handler = async (req: Request, _res: Response, next: NextFunction) 
 						session_expires: 's.expires',
 						user_id: 'u.id',
 						session_id: 's.session_id',
+						user_status: 'u.status',
 					})
 					.from('directus_sessions AS s')
 					.leftJoin('directus_users AS u', 's.user', 'u.id')
@@ -69,7 +70,7 @@ export const handler = async (req: Request, _res: Response, next: NextFunction) 
 					.andWhere('s.expires', '>=', new Date())
 					.first();
 
-				if (!user) {
+				if (!user || (user.user_id && user.user_status !== 'active')) {
 					throw new InvalidCredentialsException();
 				}
 

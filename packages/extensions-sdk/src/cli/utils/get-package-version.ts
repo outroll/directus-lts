@@ -4,6 +4,7 @@ export default async function getPackageVersion(name: string, tag = 'latest'): P
 	const npmView = await execa('npm', ['view', name, '--json']);
 
 	const packageInfo = JSON.parse(npmView.stdout);
+	const metadata = Array.isArray(packageInfo) ? packageInfo[0] : packageInfo;
 
-	return packageInfo['dist-tags'][tag];
+	return metadata['dist-tags'][tag];
 }

@@ -1,4 +1,4 @@
-import { KNEX_TYPES, REGEX_BETWEEN_PARENS } from '@outroll/constants';
+import { KNEX_TYPES, REGEX_BETWEEN_PARENS, TYPES } from '@outroll/constants';
 import type { Column, SchemaInspector } from '@outroll/schema';
 import { createInspector } from '@outroll/schema';
 import type { Accountability, Field, FieldMeta, RawField, SchemaOverview, Type } from '@outroll/types';
@@ -586,6 +586,22 @@ export class FieldsService {
 					await trx('directus_collections').update(collectionMetaUpdates).where({ collection });
 				}
 
+				const permissions = await trx<{ id: number; collection: string; fields: string | null }>('directus_permissions')
+					.select('id', 'fields')
+					.where({ collection });
+
+				for (const permission of permissions) {
+					const permittedFields = permission.fields?.split(',') ?? [];
+
+					if (permittedFields.includes(field) === false) continue;
+
+					const remainingFields = permittedFields.filter((permittedField) => permittedField !== field);
+
+					await trx('directus_permissions')
+						.update({ fields: remainingFields.length > 0 ? remainingFields.join(',') : null })
+						.where({ id: permission.id });
+				}
+
 				// Cleanup directus_fields
 				const metaRow = await trx
 					.select('collection', 'field')
@@ -670,7 +686,7 @@ export class FieldsService {
 			column = table.dateTime(field.field, { useTz: false });
 		} else if (field.type === 'timestamp') {
 			column = table.timestamp(field.field, { useTz: true });
-		} else if (field.type.startsWith('geometry')) {
+		} else if (field.type.startsWith('geometry') && TYPES.includes(field.type as (typeof TYPES)[number])) {
 			column = this.helpers.st.createColumn(table, field);
 		} else if (KNEX_TYPES.includes(field.type as (typeof KNEX_TYPES)[number])) {
 			column = table[field.type as (typeof KNEX_TYPES)[number]](field.field);

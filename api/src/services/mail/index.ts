@@ -1,5 +1,4 @@
 import type { Accountability, SchemaOverview } from '@outroll/types';
-import fse from 'fs-extra';
 import type { Knex } from 'knex';
 import { Liquid } from 'liquidjs';
 import type { SendMailOptions, Transporter } from 'nodemailer';
@@ -16,6 +15,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const liquidEngine = new Liquid({
+	// Order matters: custom templates override system ones
 	root: [path.resolve(env['EXTENSIONS_PATH'], 'templates'), path.resolve(__dirname, 'templates')],
 	extname: '.liquid',
 });
@@ -77,23 +77,20 @@ export class MailService {
 		}
 
 		const info = await this.mailer.sendMail({ ...emailOptions, from, html });
-		return info;
+		return info as T;
 	}
 
 	private async renderTemplate(template: string, variables: Record<string, any>) {
-		const customTemplatePath = path.resolve(env['EXTENSIONS_PATH'], 'templates', template + '.liquid');
-		const systemTemplatePath = path.join(__dirname, 'templates', template + '.liquid');
+		// Lookup is done by liquidjs, confined to its roots: custom templates first, then system ones
+		try {
+			return await liquidEngine.renderFile(template + '.liquid', variables);
+		} catch (err) {
+			if (err instanceof Error && 'code' in err && err.code === 'ENOENT') {
+				throw new InvalidPayloadException(`Template "${template}" doesn't exist.`);
+			}
 
-		const templatePath = (await fse.pathExists(customTemplatePath)) ? customTemplatePath : systemTemplatePath;
-
-		if ((await fse.pathExists(templatePath)) === false) {
-			throw new InvalidPayloadException(`Template "${template}" doesn't exist.`);
+			throw err;
 		}
-
-		const templateString = await fse.readFile(templatePath, 'utf8');
-		const html = await liquidEngine.parseAndRender(templateString, variables);
-
-		return html;
 	}
 
 	private async getDefaultTemplateData() {
@@ -104,10 +101,15 @@ export class MailService {
 
 		return {
 			projectName: projectInfo?.project_name || 'Directus',
-			projectColor: projectInfo?.project_color || '#546e7a',
+			// Rendered inside a style attribute, where escaping doesn't stop CSS injection: only a hex color is used
+			projectColor: isHexColor(projectInfo?.project_color) ? projectInfo.project_color : '#546e7a',
 			projectLogo: getProjectLogoURL(projectInfo?.project_logo),
 			projectUrl: projectInfo?.project_url || '',
 		};
+
+		function isHexColor(color: unknown): boolean {
+			return typeof color === 'string' && /^#([a-f\d]{3,4}|([a-f\d]{2}){3,4})$/i.test(color);
+		}
 
 		function getProjectLogoURL(logoID?: string) {
 			const projectLogoUrl = new Url(env['PUBLIC_URL']);

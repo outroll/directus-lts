@@ -374,7 +374,7 @@ describe(`generateJoi`, () => {
 		const mockFieldFilter = { field: { _ends_with: 'field' } } as FieldFilter;
 
 		const mockSchema = Joi.object({
-			field: Joi.string().pattern(new RegExp(`.*field$`), {
+			field: Joi.string().pattern(new RegExp(`field$`), {
 				name: 'ends_with',
 			}),
 		})
@@ -400,7 +400,7 @@ describe(`generateJoi`, () => {
 		const mockFieldFilter = { field: { _nends_with: 'field' } } as FieldFilter;
 
 		const mockSchema = Joi.object({
-			field: Joi.string().pattern(new RegExp(`.*field$`), {
+			field: Joi.string().pattern(new RegExp(`field$`), {
 				name: 'ends_with',
 				invert: true,
 			}),
@@ -457,6 +457,12 @@ describe(`generateJoi`, () => {
 			.describe();
 
 		expect(generateJoi(mockFieldFilter).describe()).toStrictEqual(mockSchema);
+	});
+
+	it.each([null, undefined, [], ''])(`rejects _in when the compare value is %j`, (compareValue) => {
+		const schema = generateJoi({ field: { _in: compareValue } } as unknown as FieldFilter);
+
+		expect(schema.validate({ field: 'admin' }).error).toBeDefined();
 	});
 
 	it(`returns the correct schema for a _nin match`, () => {

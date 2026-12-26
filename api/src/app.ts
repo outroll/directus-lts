@@ -103,7 +103,14 @@ export default async function createApp(): Promise<express.Application> {
 
 	app.disable('x-powered-by');
 	app.set('trust proxy', env['IP_TRUST_PROXY']);
-	app.set('query parser', (str: string) => qs.parse(str, { depth: 10 }));
+
+	app.set('query parser', (str: string) =>
+		qs.parse(str, {
+			depth: 10,
+			arrayLimit: env['QS_ARRAY_LIMIT'],
+			parameterLimit: env['QS_PARAMETER_LIMIT'],
+		})
+	);
 
 	app.use(
 		helmet.contentSecurityPolicy(
@@ -136,6 +143,8 @@ export default async function createApp(): Promise<express.Application> {
 	if (env['HSTS_ENABLED']) {
 		app.use(helmet.hsts(getConfigFromEnv('HSTS_', ['HSTS_ENABLED'])));
 	}
+
+	app.use(helmet.crossOriginOpenerPolicy({ policy: env['CROSS_ORIGIN_OPENER_POLICY'] }));
 
 	await emitter.emitInit('app.before', { app });
 

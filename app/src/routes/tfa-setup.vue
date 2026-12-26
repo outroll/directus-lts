@@ -47,6 +47,7 @@ import { useTFASetup } from '@/composables/use-tfa-setup';
 import { useAppStore } from '@/stores/app';
 import { useUserStore } from '@/stores/user';
 import { router } from '@/router';
+import { getSafeAppRedirect } from '@/utils/get-safe-app-redirect';
 import { User } from '@outroll/types';
 
 export default defineComponent({
@@ -97,7 +98,9 @@ export default defineComponent({
 
 			if (error.value === null) {
 				const redirectQuery = router.currentRoute.value.query.redirect as string;
-				router.push(redirectQuery || (userStore.currentUser as User)?.last_page || '/login');
+				router.push(
+					getSafeAppRedirect(redirectQuery, (userStore.currentUser as User)?.last_page || '/login')
+				);
 			} else {
 				(inputOTP.value.$el as HTMLElement).querySelector('input')!.focus();
 			}

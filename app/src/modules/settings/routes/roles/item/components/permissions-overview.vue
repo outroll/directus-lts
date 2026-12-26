@@ -5,6 +5,10 @@
 			<span class="instant-save">{{ t('saves_automatically') }}</span>
 		</h2>
 
+		<v-notice v-if="sharePermissionsUnsafe" type="warning" class="share-permissions-warning">
+			<div v-md="{ value: t('share_permissions_unsafe_warning'), target: '_blank' }" />
+		</v-notice>
+
 		<div class="table">
 			<permissions-overview-header />
 
@@ -111,6 +115,21 @@ export default defineComponent({
 
 		const { resetActive, resetSystemPermissions, resetting, resetError } = useReset();
 
+		// Roles created before GHSA-475w-4rwx-54gv and GHSA-7h45-q5jx-7r87 were fixed can write the fields the access to
+		// their shares depends on
+		const sharePermissionsUnsafe = computed(() =>
+			permissions.value.some((permission) => {
+				if (permission.collection !== 'directus_shares') return false;
+
+				const unsafeFields: Record<string, string[]> = {
+					create: ['*', 'role'],
+					update: ['*', 'role', 'user_created', 'collection', 'item'],
+				};
+
+				return (unsafeFields[permission.action] ?? []).some((field) => permission.fields?.includes(field));
+			})
+		);
+
 		fetchPermissions();
 
 		watch(() => props.permission, fetchPermissions, { immediate: true });
@@ -132,6 +151,7 @@ export default defineComponent({
 			resetting,
 			resetError,
 			appMinimalPermissions,
+			sharePermissionsUnsafe,
 		};
 
 		function usePermissions() {
@@ -238,6 +258,11 @@ export default defineComponent({
 		margin-left: 4px;
 		color: var(--warning);
 	}
+}
+
+.share-permissions-warning {
+	max-width: 792px;
+	margin-bottom: 12px;
 }
 
 .table {

@@ -15,7 +15,14 @@ let mockStorage: StorageManager;
 beforeEach(() => {
 	mockStorage = {} as StorageManager;
 	_cache.storage = null;
-	vi.mocked(StorageManager).mockReturnValue(mockStorage);
+
+	vi.mocked(StorageManager).mockImplementation(
+		class {
+			constructor() {
+				return mockStorage;
+			}
+		} as unknown as typeof StorageManager
+	);
 });
 
 afterEach(() => {

@@ -1,8 +1,8 @@
-import type { SpyInstance } from 'vitest';
+import type { MockInstance } from 'vitest';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { stall } from './stall.js';
 
-let performanceNowSpy: SpyInstance;
+let performanceNowSpy: MockInstance;
 
 beforeAll(() => {
 	vi.useFakeTimers();
@@ -28,14 +28,15 @@ test('does not stall if elapsed time has already past the stall time', () => {
 	expect(vi.getTimerCount()).toBe(0);
 });
 
-test('should stall for a set amount of time', () => {
+test('should stall for a set amount of time', async () => {
 	const startTime = performance.now();
 
-	stall(STALL_TIME, startTime);
+	const promise = stall(STALL_TIME, startTime);
 
 	expect(vi.getTimerCount()).toBe(1);
 
-	vi.advanceTimersByTime(STALL_TIME);
+	vi.runAllTimers();
+	await promise;
 
 	expect(vi.getTimerCount()).toBe(0);
 });

@@ -33,7 +33,15 @@ beforeEach(() => {
 	};
 
 	vi.mocked(axios.getUri).mockReturnValue(sample.url);
-	vi.mocked(URL).mockReturnValue({ hostname: sample.hostname } as URL);
+
+	vi.mocked(URL).mockImplementation(
+		class {
+			constructor() {
+				return { hostname: sample.hostname } as URL;
+			}
+		} as unknown as typeof URL
+	);
+
 	vi.mocked(lookup).mockResolvedValue({ address: sample.ip } as LookupAddress);
 	vi.mocked(isIP).mockReturnValue(0);
 });

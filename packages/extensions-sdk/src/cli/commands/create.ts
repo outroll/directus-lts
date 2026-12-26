@@ -98,7 +98,7 @@ async function createPackageExtension({
 
 	const packageManager = getPackageManager();
 
-	await execa(packageManager, ['install'], { cwd: targetPath });
+	await execa(packageManager, getInstallArgs(packageManager), { cwd: targetPath });
 
 	spinner.succeed(chalk.bold('Done'));
 
@@ -156,7 +156,7 @@ async function createLocalExtension({
 
 	const packageManager = getPackageManager();
 
-	await execa(packageManager, ['install'], { cwd: targetPath });
+	await execa(packageManager, getInstallArgs(packageManager), { cwd: targetPath });
 
 	spinner.succeed(chalk.bold('Done'));
 
@@ -183,7 +183,15 @@ function getPackageManifest(name: string, options: ExtensionOptions, deps: Recor
 		packageManifest['scripts']['add'] = 'directus-extension add';
 	}
 
+	// pnpm 10 blocks dependency lifecycle scripts unless they are explicitly allowed
+	packageManifest['pnpm'] = { onlyBuiltDependencies: ['esbuild'] };
+
 	return packageManifest;
+}
+
+function getInstallArgs(packageManager: string): string[] {
+	// Nested installs inside this monorepo would otherwise target the workspace root
+	return packageManager === 'pnpm' ? ['install', '--ignore-workspace'] : ['install'];
 }
 
 function getDoneMessage(type: ExtensionType, targetDir: string, targetPath: string, packageManager: string) {

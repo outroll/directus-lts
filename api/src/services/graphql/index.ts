@@ -2,7 +2,6 @@ import { Action, FUNCTIONS } from '@outroll/constants';
 import type { BaseException } from '@outroll/exceptions';
 import type { Accountability, Aggregate, Filter, PrimaryKey, Query, SchemaOverview } from '@outroll/types';
 import { parseFilterFunctionPath } from '@outroll/utils';
-import argon2 from 'argon2';
 import type {
 	ArgumentNode,
 	ExecutionResult,
@@ -43,7 +42,7 @@ import type {
 } from 'graphql-compose';
 import { GraphQLJSON, InputTypeComposer, ObjectTypeComposer, SchemaComposer, toInputObjectType } from 'graphql-compose';
 import type { Knex } from 'knex';
-import { flatten, get, mapKeys, merge, omit, pick, set, transform, uniq } from 'lodash-es';
+import { flatten, get, mapKeys, merge, omit, pick, transform, uniq } from 'lodash-es';
 import { clearSystemCache, getCache } from '../../cache.js';
 import {
 	ACCESS_COOKIE_CLEAR_OPTIONS,
@@ -62,7 +61,9 @@ import { generateHash } from '../../utils/generate-hash.js';
 import { getGraphQLType } from '../../utils/get-graphql-type.js';
 import { reduceSchema } from '../../utils/reduce-schema.js';
 import { sanitizeQuery } from '../../utils/sanitize-query.js';
+import { setOwn } from '../../utils/set-own.js';
 import { validateQuery } from '../../utils/validate-query.js';
+import { verifyHash } from '../../utils/verify-hash.js';
 import { ActivityService } from '../activity.js';
 import { AuthenticationService } from '../authentication.js';
 import { CollectionsService } from '../collections.js';
@@ -93,6 +94,7 @@ import { GraphQLHash } from './types/hash.js';
 import { GraphQLStringOrFloat } from './types/string-or-float.js';
 import { GraphQLVoid } from './types/void.js';
 import { addPathToValidationError } from './utils/add-path-to-validation-error.js';
+import { dedupeQueryResolvers } from './utils/dedupe-query-resolvers.js';
 import processError from './utils/process-error.js';
 
 const validationRules = Array.from(specifiedRules);
@@ -177,6 +179,10 @@ export class GraphQLService {
 	getSchema(type: 'schema'): GraphQLSchema;
 	getSchema(type: 'sdl'): GraphQLSchema | string;
 	getSchema(type: 'schema' | 'sdl' = 'schema'): GraphQLSchema | string {
+		if (type === 'sdl' && env['GRAPHQL_INTROSPECTION'] === false) {
+			throw new ForbiddenException();
+		}
+
 		// eslint-disable-next-line @typescript-eslint/no-this-alias
 		const self = this;
 
@@ -341,7 +347,11 @@ export class GraphQLService {
 			return schemaComposer.toSDL();
 		}
 
-		return schemaComposer.buildSchema();
+		const builtSchema = schemaComposer.buildSchema();
+
+		dedupeQueryResolvers(builtSchema);
+
+		return builtSchema;
 
 		/**
 		 * Construct an object of types for every collection, using the permitted fields per action type
@@ -1603,7 +1613,7 @@ export class GraphQLService {
 							if (selection.selectionSet) {
 								if (!query.deep) query.deep = {};
 
-								set(
+								setOwn(
 									query.deep,
 									parent,
 									merge({}, get(query.deep, parent), { _alias: { [selection.alias!.value]: selection.name.value } })
@@ -1641,7 +1651,7 @@ export class GraphQLService {
 
 						const args: Record<string, any> = this.parseArgs(selection.arguments, variableValues);
 
-						set(
+						setOwn(
 							query.deep,
 							currentAlias ?? current,
 							merge(
@@ -1732,11 +1742,11 @@ export class GraphQLService {
 	 */
 	formatError(error: BaseException | BaseException[]): GraphQLError {
 		if (Array.isArray(error)) {
-			set(error[0]!, 'extensions.code', error[0]!.code);
+			setOwn(error[0]!, 'extensions.code', error[0]!.code);
 			return new GraphQLError(error[0]!.message, undefined, undefined, undefined, undefined, error[0]);
 		}
 
-		set(error, 'extensions.code', error.code);
+		setOwn(error, 'extensions.code', error.code);
 		return new GraphQLError(error.message, undefined, undefined, undefined, undefined, error);
 	}
 
@@ -2307,6 +2317,10 @@ export class GraphQLService {
 					string: new GraphQLNonNull(GraphQLString),
 				},
 				resolve: async (_, args) => {
+					if (this.accountability?.admin !== true) {
+						throw new ForbiddenException();
+					}
+
 					return await generateHash(args['string']);
 				},
 			},
@@ -2317,7 +2331,11 @@ export class GraphQLService {
 					hash: new GraphQLNonNull(GraphQLString),
 				},
 				resolve: async (_, args) => {
-					return await argon2.verify(args['hash'], args['string']);
+					if (this.accountability?.admin !== true) {
+						throw new ForbiddenException();
+					}
+
+					return await verifyHash(args['hash'], args['string']);
 				},
 			},
 			utils_sort: {

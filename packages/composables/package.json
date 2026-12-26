@@ -1,6 +1,6 @@
 {
 	"name": "@outroll/composables",
-	"version": "10.0.0",
+	"version": "10.0.1",
 	"type": "module",
 	"scripts": {
 		"build": "tsc --build",
@@ -29,20 +29,21 @@
 		"access": "public"
 	},
 	"devDependencies": {
-		"@types/lodash-es": "4.17.7",
-		"@vitest/coverage-c8": "0.30.1",
+		"@types/lodash-es": "4.17.12",
+		"@vitest/coverage-v8": "4.1.12",
 		"@vue/test-utils": "2.4.6",
 		"@outroll/tsconfig": "2.0.0",
 		"@outroll/types": "workspace:*",
-		"axios": "^1.12.0",
-		"typescript": "5.0.4",
-		"vitest": "0.30.1"
+		"axios": "^1.23.0",
+		"typescript": "5.9.3",
+		"vitest": "4.1.12",
+		"vite": "6.4.6"
 	},
 	"dependencies": {
 		"@outroll/constants": "workspace:*",
 		"@outroll/utils": "workspace:*",
-		"lodash-es": "4.17.21",
-		"nanoid": "5.0.9",
-		"vue": "3.2.47"
+		"lodash-es": "4.18.1",
+		"nanoid": "5.1.16",
+		"vue": "3.5.48"
 	}
 }

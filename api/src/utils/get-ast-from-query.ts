@@ -5,8 +5,8 @@
 import { REGEX_BETWEEN_PARENS } from '@outroll/constants';
 import type { Accountability, PermissionsAction, Query, SchemaOverview } from '@outroll/types';
 import type { Knex } from 'knex';
-import { cloneDeep, isEmpty, mapKeys, omitBy, uniq } from 'lodash-es';
-import type { AST, FieldNode, FunctionFieldNode, NestedCollectionNode } from '../types/index.js';
+import { cloneDeep, mapKeys, omitBy, uniq } from 'lodash-es';
+import type { AST, ASTQuery, FieldNode, FunctionFieldNode, NestedCollectionNode } from '../types/index.js';
 import { getRelationType } from '../utils/get-relation-type.js';
 
 type GetASTOptions = {
@@ -36,13 +36,6 @@ export default async function getASTFromQuery(
 					return permission.action === action;
 			  }) ?? []
 			: null;
-
-	const ast: AST = {
-		type: 'root',
-		name: collection,
-		query: query,
-		children: [],
-	};
 
 	let fields = ['*'];
 
@@ -97,14 +90,37 @@ export default async function getASTFromQuery(
 		delete query.sort;
 	}
 
-	ast.children = await parseFields(collection, fields, deep);
+	const rootQuery = formatSearch(collection, query);
+
+	const children = await parseFields(collection, fields, rootQuery, deep);
+
+	const ast: AST = {
+		type: 'root',
+		name: collection,
+		query: rootQuery,
+		children,
+	};
 
 	return ast;
 
-	async function parseFields(parentCollection: string, fields: string[] | null, deep?: Record<string, any>) {
+	/**
+	 * `levelQuery` is the query of the node of this level. Its aliases name the fields here and are the ones runAST masks
+	 * with, so they have to be read from that very object
+	 */
+	async function parseFields(
+		parentCollection: string,
+		fields: string[] | null,
+		levelQuery: ASTQuery,
+		deep: Record<string, any>
+	) {
 		if (!fields) return [];
 
-		fields = await convertWildcards(parentCollection, fields);
+		const alias = levelQuery.alias ?? {};
+
+		// The real name of a field: the one its alias points to, else the key itself
+		const getFieldName = (fieldKey: string) => (Object.hasOwn(alias, fieldKey) ? alias[fieldKey]! : fieldKey);
+
+		fields = await convertWildcards(parentCollection, fields, alias);
 
 		if (!fields || !Array.isArray(fields)) return [];
 
@@ -113,14 +129,7 @@ export default async function getASTFromQuery(
 		const relationalStructure: Record<string, string[] | anyNested> = Object.create(null);
 
 		for (const fieldKey of fields) {
-			let name = fieldKey;
-
-			if (query.alias) {
-				// check for field alias (is is one of the key)
-				if (name in query.alias) {
-					name = query.alias[fieldKey]!;
-				}
-			}
+			const name = getFieldName(fieldKey);
 
 			const isRelational =
 				name.includes('.') ||
@@ -194,11 +203,7 @@ export default async function getASTFromQuery(
 		}
 
 		for (const [fieldKey, nestedFields] of Object.entries(relationalStructure)) {
-			let fieldName = fieldKey;
-
-			if (query.alias && fieldKey in query.alias) {
-				fieldName = query.alias[fieldKey]!;
-			}
+			const fieldName = getFieldName(fieldKey);
 
 			const relatedCollection = getRelatedCollection(parentCollection, fieldName);
 			const relation = getRelation(parentCollection, fieldName);
@@ -233,13 +238,18 @@ export default async function getASTFromQuery(
 				};
 
 				for (const relatedCollection of allowedCollections) {
+					const collectionDeep = deep[`${fieldKey}:${relatedCollection}`] || {};
+					const deepQuery = getDeepQuery(collectionDeep);
+					const collectionQuery = formatSearch(relatedCollection, deepQuery);
+
 					child.children[relatedCollection] = await parseFields(
 						relatedCollection,
 						Array.isArray(nestedFields) ? nestedFields : (nestedFields as anyNested)[relatedCollection] || [],
-						deep?.[`${fieldKey}:${relatedCollection}`]
+						collectionQuery,
+						collectionDeep
 					);
 
-					child.query[relatedCollection] = getDeepQuery(deep?.[`${fieldKey}:${relatedCollection}`] || {});
+					child.query[relatedCollection] = collectionQuery;
 
 					child.relatedKey[relatedCollection] = schema.collections[relatedCollection]!.primary;
 				}
@@ -248,9 +258,9 @@ export default async function getASTFromQuery(
 					continue;
 				}
 
-				// update query alias for children parseFields
-				const deepAlias = getDeepQuery(deep?.[fieldKey] || {})?.['alias'];
-				if (!isEmpty(deepAlias)) query.alias = deepAlias;
+				const relationDeep = deep[fieldKey] || {};
+				const deepQuery = getDeepQuery(relationDeep);
+				const relationQuery = formatSearch(relatedCollection, deepQuery);
 
 				child = {
 					type: relationType,
@@ -259,8 +269,8 @@ export default async function getASTFromQuery(
 					parentKey: schema.collections[parentCollection]!.primary,
 					relatedKey: schema.collections[relatedCollection]!.primary,
 					relation: relation,
-					query: getDeepQuery(deep?.[fieldKey] || {}),
-					children: await parseFields(relatedCollection, nestedFields as string[], deep?.[fieldKey] || {}),
+					query: relationQuery,
+					children: await parseFields(relatedCollection, nestedFields as string[], relationQuery, relationDeep),
 				};
 
 				if (relationType === 'o2m' && !child!.query.sort) {
@@ -287,7 +297,7 @@ export default async function getASTFromQuery(
 		});
 	}
 
-	async function convertWildcards(parentCollection: string, fields: string[]) {
+	async function convertWildcards(parentCollection: string, fields: string[], alias: Record<string, string>) {
 		fields = cloneDeep(fields);
 
 		const fieldsInCollection = Object.entries(schema.collections[parentCollection]!.fields).map(([name]) => name);
@@ -310,17 +320,14 @@ export default async function getASTFromQuery(
 			if (fieldKey.includes('*') === false) continue;
 
 			if (fieldKey === '*') {
-				const aliases = Object.keys(query.alias ?? {});
-
 				// Set to all fields in collection
 				if (allowedFields.includes('*')) {
-					fields.splice(index, 1, ...fieldsInCollection, ...aliases);
+					fields.splice(index, 1, ...fieldsInCollection, ...Object.keys(alias));
 				} else {
 					// Set to all allowed fields
-					const allowedAliases = aliases.filter((fieldKey) => {
-						const name = query.alias![fieldKey]!;
-						return allowedFields!.includes(name);
-					});
+					const allowedAliases = Object.entries(alias)
+						.filter(([_fieldKey, name]) => allowedFields!.includes(name))
+						.map(([fieldKey]) => fieldKey);
 
 					fields.splice(index, 1, ...allowedFields, ...allowedAliases);
 				}
@@ -344,9 +351,7 @@ export default async function getASTFromQuery(
 
 				const nonRelationalFields = allowedFields.filter((fieldKey) => relationalFields.includes(fieldKey) === false);
 
-				const aliasFields = Object.keys(query.alias ?? {}).map((fieldKey) => {
-					const name = query.alias![fieldKey];
-
+				const aliasFields = Object.entries(alias).map(([fieldKey, name]) => {
 					if (relationalFields.includes(name)) {
 						return `${fieldKey}.${parts.slice(1).join('.')}`;
 					}
@@ -369,6 +374,21 @@ export default async function getASTFromQuery(
 		}
 
 		return fields;
+	}
+
+	/**
+	 * For admins and internal calls, the search of the AST matches all the fields of the collection. For other users, it
+	 * matches no field until the AuthorizationService sets the ones the role is allowed to read
+	 */
+	function formatSearch(collection: string, query: Query): ASTQuery {
+		const { search, ...rest } = query;
+
+		if (!search) return rest;
+
+		const fields =
+			!accountability || accountability.admin === true ? Object.keys(schema.collections[collection]!.fields) : [];
+
+		return { ...rest, search: { fields, value: search } };
 	}
 
 	function getRelation(collection: string, field: string) {

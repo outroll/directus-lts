@@ -38,6 +38,10 @@ export default defineConfig({
 			{ find: 'json2csv', replacement: 'json2csv/dist/json2csv.umd.js' },
 		],
 	},
+	build: {
+		// MapLibre 6 ships worker code that cannot be lowered to older browser targets by esbuild.
+		target: 'esnext',
+	},
 	base: process.env.NODE_ENV === 'production' ? '' : '/admin/',
 	server: {
 		port: 8080,

@@ -24,6 +24,7 @@ import { hydrate } from '@/hydrate';
 import { useRouter } from 'vue-router';
 import { userName } from '@/utils/user-name';
 import { unexpectedError } from '@/utils/unexpected-error';
+import { getSafeAppRedirect } from '@/utils/get-safe-app-redirect';
 import { logout } from '@/auth';
 
 export default defineComponent({
@@ -72,7 +73,7 @@ export default defineComponent({
 		async function hydrateAndLogin() {
 			await hydrate();
 			const redirectQuery = router.currentRoute.value.query.redirect as string;
-			router.push(redirectQuery || lastPage.value || `/content`);
+			router.push(getSafeAppRedirect(redirectQuery, lastPage.value || `/content`));
 		}
 	},
 });

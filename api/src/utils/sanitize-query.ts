@@ -1,8 +1,10 @@
 import type { Accountability, Aggregate, Filter, Query } from '@outroll/types';
 import { parseFilter, parseJSON } from '@outroll/utils';
-import { flatten, get, isPlainObject, merge, set } from 'lodash-es';
+import { flatten, isPlainObject } from 'lodash-es';
 import logger from '../logger.js';
+import { InvalidQueryException } from '../exceptions/invalid-query.js';
 import { Meta } from '../types/index.js';
+import { setOwn } from './set-own.js';
 
 export function sanitizeQuery(rawQuery: Record<string, any>, accountability?: Accountability | null): Query {
 	const query: Query = {};
@@ -123,7 +125,31 @@ function sanitizeFilter(rawFilter: any, accountability: Accountability | null) {
 		}
 	}
 
+	assertFilterComplexity(filters);
+
 	return parseFilter(filters, accountability);
+}
+
+const FILTER_MAX_DEPTH = 20;
+const FILTER_MAX_NODES = 1000;
+
+function assertFilterComplexity(filter: unknown, depth = 0, counter = { nodes: 0 }): void {
+	if (filter === null || filter === undefined || typeof filter !== 'object') return;
+
+	counter.nodes += 1;
+
+	if (depth > FILTER_MAX_DEPTH || counter.nodes > FILTER_MAX_NODES) {
+		throw new InvalidQueryException(`Filter exceeds the maximum allowed complexity`);
+	}
+
+	if (Array.isArray(filter)) {
+		for (const value of filter) assertFilterComplexity(value, depth + 1, counter);
+		return;
+	}
+
+	for (const value of Object.values(filter as Record<string, unknown>)) {
+		assertFilterComplexity(value, depth + 1, counter);
+	}
 }
 
 function sanitizeLimit(rawLimit: any) {
@@ -188,8 +214,10 @@ function sanitizeDeep(deep: Record<string, any>, accountability?: Accountability
 			}
 		}
 
-		if (Object.keys(parsedLevel).length > 0) {
-			set(result, path, merge({}, get(result, path, {}), parsedLevel));
+		// User-supplied keys must never resolve to inherited properties (e.g. `toString.call`),
+		// otherwise the write lands on a shared built-in
+		for (const [key, value] of Object.entries(parsedLevel)) {
+			setOwn(result, [...path, key], value);
 		}
 	}
 }

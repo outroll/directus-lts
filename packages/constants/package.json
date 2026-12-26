@@ -1,6 +1,6 @@
 {
 	"name": "@outroll/constants",
-	"version": "10.0.0",
+	"version": "10.0.1",
 	"type": "module",
 	"scripts": {
 		"build": "tsc --build",
@@ -28,9 +28,9 @@
 	},
 	"devDependencies": {
 		"@outroll/tsconfig": "2.0.0",
-		"typescript": "5.0.4"
+		"typescript": "5.9.3"
 	},
 	"dependencies": {
-		"zod": "3.22.3"
+		"zod": "4.6.7"
 	}
 }

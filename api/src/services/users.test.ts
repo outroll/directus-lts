@@ -2,7 +2,7 @@ import type { SchemaOverview } from '@outroll/types';
 import type { Knex } from 'knex';
 import knex from 'knex';
 import { createTracker, MockClient, Tracker } from 'knex-mock-client';
-import type { MockedFunction, SpyInstance } from 'vitest';
+import type { MockedFunction, MockInstance } from 'vitest';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecordNotUniqueException } from '../exceptions/database/record-not-unique.js';
 import { ForbiddenException, InvalidPayloadException } from '../exceptions/index.js';
@@ -75,12 +75,12 @@ describe('Integration Tests', () => {
 	describe('Services / Users', () => {
 		let service: UsersService;
 		let mailService: MailService;
-		let superCreateManySpy: SpyInstance;
-		let superUpdateManySpy: SpyInstance;
-		let checkUniqueEmailsSpy: SpyInstance;
-		let checkPasswordPolicySpy: SpyInstance;
-		let checkRemainingAdminExistenceSpy: SpyInstance;
-		let checkRemainingActiveAdminSpy: SpyInstance;
+		let superCreateManySpy: MockInstance;
+		let superUpdateManySpy: MockInstance;
+		let checkUniqueEmailsSpy: MockInstance;
+		let checkPasswordPolicySpy: MockInstance;
+		let checkRemainingAdminExistenceSpy: MockInstance;
+		let checkRemainingActiveAdminSpy: MockInstance;
 
 		beforeEach(() => {
 			service = new UsersService({
@@ -599,9 +599,43 @@ describe('Integration Tests', () => {
 
 				expect(checkRemainingAdminExistenceSpy).toBeCalledTimes(1);
 			});
+
+			it('should keep the sender of notifications when the delete is refused', async () => {
+				const service = new UsersService({
+					knex: db,
+					schema: testSchema,
+					accountability: { role: 'test', admin: false, permissions: [] },
+				});
+
+				await expect(service.deleteMany([1])).rejects.toBeInstanceOf(ForbiddenException);
+
+				expect(tracker.history.all.every((q) => q.method === 'select')).toBe(true);
+			});
+
+			it('should clear the sender of notifications and delete the user in one committed transaction', async () => {
+				const service = new UsersService({
+					knex: db,
+					schema: testSchema,
+					accountability: { role: 'admin', admin: true },
+				});
+
+				await expect(service.deleteMany([1])).resolves.toEqual([1]);
+
+				const transaction = tracker.history.transactions.find((trx) =>
+					trx.queries.some((q) => q.sql.startsWith('update "directus_notifications"'))
+				);
+
+				expect(transaction?.state).toBe('committed');
+				expect(transaction?.queries.some((q) => q.sql.startsWith('delete from "directus_users"'))).toBe(true);
+			});
 		});
 
 		describe('deleteByQuery', () => {
+			// The updateByQuery tests above stub getKeysByQuery, which deleteByQuery relies on
+			beforeEach(() => {
+				vi.spyOn(ItemsService.prototype, 'getKeysByQuery').mockRestore();
+			});
+
 			it('should checkRemainingAdminExistence once', async () => {
 				const service = new UsersService({
 					knex: db,
@@ -624,6 +658,53 @@ describe('Integration Tests', () => {
 				}
 
 				expect(checkRemainingAdminExistenceSpy).toBeCalledTimes(1);
+			});
+
+			it('rejects a filter on a field the user cannot read', async () => {
+				const schema = {
+					...testSchema,
+					collections: {
+						directus_users: {
+							...testSchema.collections['directus_users']!,
+							fields: {
+								...testSchema.collections['directus_users']!.fields,
+								email: { ...testSchema.collections['directus_users']!.fields['id']!, field: 'email', type: 'string' },
+							},
+						},
+					},
+				} as SchemaOverview;
+
+				// May delete any user, but read only their id
+				const service = new UsersService({
+					knex: db,
+					schema,
+					accountability: {
+						role: 'test',
+						admin: false,
+						permissions: (['read', 'delete'] as const).map((action, id) => ({
+							id,
+							role: 'test',
+							collection: 'directus_users',
+							action,
+							permissions: {},
+							validation: {},
+							presets: {},
+							fields: action === 'read' ? ['id'] : ['*'],
+						})),
+					},
+				});
+
+				// A user matches the filter
+				tracker.reset();
+				tracker.on.select('directus_users').response([{ id: 1 }]);
+
+				const deleteManySpy = vi.spyOn(UsersService.prototype, 'deleteMany').mockResolvedValue([1]);
+
+				await expect(service.deleteByQuery({ filter: { email: { _starts_with: 'a' } } })).rejects.toBeInstanceOf(
+					ForbiddenException
+				);
+
+				expect(deleteManySpy).not.toHaveBeenCalled();
 			});
 		});
 
@@ -670,6 +751,46 @@ describe('Integration Tests', () => {
 				expect(mailService.send).toBeCalledTimes(1);
 			});
 
+			it('should not re-send invites without permission to update the invited user', async () => {
+				const service = new UsersService({
+					knex: db,
+					schema: testSchema,
+					accountability: { role: null, admin: false },
+				});
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
+					id: 1,
+					status: 'invited',
+					role: 'invite-role',
+				});
+
+				await expect(service.inviteUser('user@example.com', 'invite-role', null)).rejects.toBeInstanceOf(
+					ForbiddenException
+				);
+
+				expect(mailService.send).not.toBeCalled();
+			});
+
+			it('should not re-send invites to a url outside of the allow list', async () => {
+				const service = new UsersService({
+					knex: db,
+					schema: testSchema,
+					accountability: { role: 'test', admin: true },
+				});
+
+				vi.spyOn(UsersService.prototype as any, 'getUserByEmail').mockResolvedValueOnce({
+					id: 1,
+					status: 'invited',
+					role: 'invite-role',
+				});
+
+				await expect(
+					service.inviteUser('user@example.com', 'invite-role', 'https://attacker.example.com/accept')
+				).rejects.toBeInstanceOf(InvalidPayloadException);
+
+				expect(mailService.send).not.toBeCalled();
+			});
+
 			it('should not re-send invites for users in state other than invited', async () => {
 				const service = new UsersService({
 					knex: db,
@@ -710,7 +831,7 @@ describe('Integration Tests', () => {
 				await expect(promise).resolves.not.toThrow();
 
 				expect(superUpdateManySpy.mock.lastCall![0]).toEqual([1]);
-				expect(superUpdateManySpy.mock.lastCall![1]).toContain({ role: 'invite-role' });
+				expect(superUpdateManySpy.mock.lastCall![1]).toMatchObject({ role: 'invite-role' });
 			});
 		});
 	});

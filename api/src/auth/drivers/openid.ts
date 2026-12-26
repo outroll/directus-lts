@@ -26,6 +26,28 @@ import { Url } from '../../utils/url.js';
 import { isRedirectAllowedOnLogin } from '../../utils/is-redirect-allowed-on-login.js';
 import { BaseOAuthDriver, type UserPayload } from './baseoauth.js';
 
+const RESERVED_AUTH_PARAMS = [
+	'client_id',
+	'redirect_uri',
+	'response_type',
+	'response_mode',
+	'scope',
+	'state',
+	'nonce',
+	'code_challenge',
+	'code_challenge_method',
+	'request',
+	'request_uri',
+] as const;
+
+function sanitizeAdditionalParams(params: AuthorizationParameters | undefined): Record<string, any> {
+	const sanitized: Record<string, any> = { ...params };
+
+	for (const key of RESERVED_AUTH_PARAMS) delete sanitized[key];
+
+	return sanitized;
+}
+
 export class OpenIDAuthDriver extends BaseOAuthDriver {
 	client: Promise<Client>;
 	redirectUrl: string;
@@ -116,6 +138,7 @@ export class OpenIDAuthDriver extends BaseOAuthDriver {
 			const redirectAfterLogin = additionalParams?.['redirect'];
 			delete additionalParams?.['redirect'];
 
+			const safeAdditionalParams = sanitizeAdditionalParams(additionalParams);
 			let finalRedirectUri = this.redirectUrl;
 
 			if (redirectAfterLogin) {
@@ -125,6 +148,7 @@ export class OpenIDAuthDriver extends BaseOAuthDriver {
 			}
 
 			return client.authorizationUrl({
+				...safeAdditionalParams,
 				scope: this.config['scope'] ?? 'openid profile email',
 				access_type: 'offline',
 				prompt: prompt ? 'consent' : undefined,
@@ -135,7 +159,6 @@ export class OpenIDAuthDriver extends BaseOAuthDriver {
 				state: codeChallenge,
 				nonce: codeChallenge,
 				redirect_uri: finalRedirectUri,
-				...additionalParams,
 			});
 		} catch (e) {
 			throw this.handleError(e);

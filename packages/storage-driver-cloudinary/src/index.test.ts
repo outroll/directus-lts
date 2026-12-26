@@ -483,7 +483,7 @@ describe('#getBasicAuth', () => {
 
 		mockToString = vi.fn();
 
-		vi.spyOn(Buffer, 'from').mockReturnValue({ toString: mockToString } as unknown as Buffer);
+		vi.spyOn(Buffer, 'from').mockReturnValue({ toString: mockToString } as unknown as Buffer<ArrayBuffer>);
 	});
 
 	test('Creates base64 hash of key:secret', () => {
@@ -1030,7 +1030,14 @@ describe('#uploadChunk', () => {
 		};
 
 		vi.mocked(fetch).mockResolvedValue(mockResponse as unknown as Response);
-		vi.mocked(FormData).mockReturnValue(mockFormData as unknown as FormData);
+
+		vi.mocked(FormData).mockImplementation(
+			class {
+				constructor() {
+					return mockFormData as unknown as FormData;
+				}
+			} as unknown as typeof FormData
+		);
 	});
 
 	test('Creates FormData object', async () => {

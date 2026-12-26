@@ -203,6 +203,22 @@ describe('', () => {
 		expect(parseFilter(mockFilter, mockAccountability)).toStrictEqual(mockResult);
 	});
 
+	it('lifts nested logical operators without changing the filter meaning', () => {
+		const mockFilter = {
+			author: {
+				name: {
+					_or: [{ _eq: 'Ada' }, { _eq: 'Grace' }],
+				},
+			},
+		} as Filter;
+
+		const mockResult = {
+			_or: [{ author: { name: { _eq: 'Ada' } } }, { author: { name: { _eq: 'Grace' } } }],
+		} as Filter;
+
+		expect(parseFilter(mockFilter, { role: 'admin' })).toStrictEqual(mockResult);
+	});
+
 	it('adjusts the date by 1 day', () => {
 		const mockFilter = {
 			date: {

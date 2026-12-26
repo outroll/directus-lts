@@ -7,11 +7,11 @@ import { dump as toYAML } from 'js-yaml';
 import { parse as toXML } from 'js2xmlparser';
 import { Parser as CSVParser, transforms as CSVTransforms } from 'json2csv';
 import type { Knex } from 'knex';
-import { set, transform } from 'lodash-es';
+import { transform } from 'lodash-es';
 import { createReadStream } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
-import StreamArray from 'stream-json/streamers/StreamArray.js';
+import StreamArray from 'stream-json/streamers/stream-array.js';
 import stripBomStream from 'strip-bom-stream';
 import { file as createTmpFile } from 'tmp-promise';
 import getDatabase from '../database/index.js';
@@ -26,6 +26,7 @@ import {
 import logger from '../logger.js';
 import type { AbstractServiceOptions, ActionEventParams, File } from '../types/index.js';
 import { getDateFormatted } from '../utils/get-date-formatted.js';
+import { setOwn } from '../utils/set-own.js';
 import { FilesService } from './files.js';
 import { ItemsService } from './items.js';
 import { NotificationsService } from './notifications.js';
@@ -70,7 +71,7 @@ export class ImportService {
 	}
 
 	importJSON(collection: string, stream: Readable): Promise<void> {
-		const extractJSON = StreamArray.withParser();
+		const extractJSON = StreamArray.withParserAsStream();
 		const nestedActionEvents: ActionEventParams[] = [];
 
 		return this.knex.transaction((trx) => {
@@ -142,12 +143,12 @@ export class ImportService {
 									const parsedJson = parseJSON(value);
 
 									if (typeof parsedJson === 'number') {
-										set(result, key, value);
+										setOwn(result, key, value);
 									} else {
-										set(result, key, parsedJson);
+										setOwn(result, key, parsedJson);
 									}
 								} catch {
-									set(result, key, value);
+									setOwn(result, key, value);
 								}
 							}
 						});

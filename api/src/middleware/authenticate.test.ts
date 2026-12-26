@@ -87,7 +87,7 @@ test('Uses default public accountability when no token is given', async () => {
 });
 
 test('Sets accountability to payload contents if valid token is passed', async () => {
-	const refreshToken = {};
+	const refreshToken = { user_id: '3fac3c02-607f-4438-8d6e-6b8b25109b52', user_status: 'active', session_id: 'session' };
 
 	vi.mocked(getDatabase).mockReturnValue({
 		select: vi.fn().mockReturnThis(),
@@ -151,6 +151,7 @@ test('Sets accountability to payload contents if valid token is passed', async (
 		admin: adminAccess,
 		share,
 		share_scope: shareScope,
+		session_id: 'session',
 		ip: '127.0.0.1',
 		userAgent: 'fake-user-agent',
 		origin: 'fake-origin',
@@ -184,6 +185,7 @@ test('Sets accountability to payload contents if valid token is passed', async (
 		admin: adminAccess,
 		share,
 		share_scope: shareScope,
+		session_id: 'session',
 		ip: '127.0.0.1',
 		userAgent: 'fake-user-agent',
 		origin: 'fake-origin',

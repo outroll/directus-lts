@@ -1,6 +1,6 @@
 {
 	"name": "@outroll/storage-driver-azure",
-	"version": "10.0.0",
+	"version": "10.0.1",
 	"type": "module",
 	"scripts": {
 		"build": "tsc --build",
@@ -29,15 +29,17 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@azure/storage-blob": "12.14.0",
+		"@azure/storage-blob": "12.34.0",
 		"@outroll/storage": "workspace:*",
 		"@outroll/utils": "workspace:*"
 	},
 	"devDependencies": {
 		"@outroll/tsconfig": "2.0.0",
+		"@types/node": "24.19.5",
 		"@ngneat/falso": "6.4.0",
-		"@vitest/coverage-c8": "0.30.1",
-		"typescript": "5.0.4",
-		"vitest": "0.30.1"
+		"@vitest/coverage-v8": "4.1.12",
+		"typescript": "5.9.3",
+		"vitest": "4.1.12",
+		"vite": "6.4.6"
 	}
 }

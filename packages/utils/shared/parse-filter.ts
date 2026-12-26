@@ -34,29 +34,40 @@ function shiftLogicalOperatorsUp(filter: any): any {
 	if (!key) return filter;
 
 	if (logicalFilterOperators.includes(key)) {
-		for (const childKey of Object.keys(filter[key])) {
-			filter[key][childKey] = shiftLogicalOperatorsUp(filter[key][childKey]);
-		}
-
-		return filter;
-	} else {
-		const childKey = Object.keys(filter[key])[0];
-		if (!childKey) return filter;
-
-		if (logicalFilterOperators.includes(childKey)) {
-			return {
-				[childKey]: toArray(filter[key][childKey]).map((childFilter) => {
-					return { [key]: shiftLogicalOperatorsUp(childFilter) };
-				}),
-			};
-		} else if (bypassOperators.includes(childKey)) {
-			return { [key]: { [childKey]: shiftLogicalOperatorsUp(filter[key][childKey]) } };
-		} else if (childKey.startsWith('_')) {
-			return filter;
-		} else {
-			return { [key]: shiftLogicalOperatorsUp(filter[key]) };
-		}
+		return {
+			[key]: toArray(filter[key]).map(shiftLogicalOperatorsUp),
+		};
 	}
+
+	if (bypassOperators.includes(key)) {
+		return { [key]: shiftLogicalOperatorsUp(filter[key]) };
+	}
+
+	if (key.startsWith('_')) return filter;
+
+	return wrapField(key, shiftLogicalOperatorsUp(filter[key]));
+}
+
+/**
+ * Wrap an already shifted filter in a field, pushing the field below any logical operators at its
+ * top. Only those operators are walked: shifting the wrapped result again would re-walk the whole
+ * subtree once per level of nesting.
+ */
+function wrapField(key: string, shifted: any): any {
+	if (!shifted || typeof shifted !== 'object') {
+		return { [key]: shifted };
+	}
+
+	const childKey = Object.keys(shifted)[0];
+	if (!childKey) return { [key]: shifted };
+
+	if (logicalFilterOperators.includes(childKey)) {
+		return {
+			[childKey]: toArray(shifted[childKey]).map((nestedFilter: any) => wrapField(key, nestedFilter)),
+		};
+	}
+
+	return { [key]: shifted };
 }
 
 function parseFilterRecursive(

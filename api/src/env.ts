@@ -30,6 +30,9 @@ const allowedEnvironmentVars = [
 	'MAX_BATCH_MUTATION',
 	'LOGGER_.+',
 	'ROBOTS_TXT',
+	// query parser
+	'QS_ARRAY_LIMIT',
+	'QS_PARAMETER_LIMIT',
 	// server
 	'SERVER_.+',
 	// database
@@ -55,8 +58,10 @@ const allowedEnvironmentVars = [
 	'IP_CUSTOM_HEADER',
 	'ASSETS_CONTENT_SECURITY_POLICY',
 	'IMPORT_IP_DENY_LIST',
+	'IMPORT_FILE_IP_ALLOW_LIST',
 	'CONTENT_SECURITY_POLICY_.+',
 	'HSTS_.+',
+	'CROSS_ORIGIN_OPENER_POLICY',
 	// hashing
 	'HASH_.+',
 	'X_POWERED_BY_ENABLED',
@@ -292,6 +297,9 @@ const defaults: Record<string, any> = {
 	IP_CUSTOM_HEADER: false,
 
 	IMPORT_IP_DENY_LIST: ['0.0.0.0', '169.254.169.254'],
+	IMPORT_FILE_IP_ALLOW_LIST: [],
+
+	CROSS_ORIGIN_OPENER_POLICY: 'same-origin',
 
 	SERVE_APP: true,
 
@@ -302,6 +310,10 @@ const defaults: Record<string, any> = {
 	FILE_METADATA_ALLOW_LIST: 'ifd0.Make,ifd0.Model,exif.FNumber,exif.ExposureTime,exif.FocalLength,exif.ISO',
 
 	GRAPHQL_INTROSPECTION: true,
+
+	QS_ARRAY_LIMIT: 100,
+
+	QS_PARAMETER_LIMIT: 1000,
 
 	FLOWS_ENV_ALLOW_LIST: false,
 	FLOWS_SCRIPT_MAX_MEMORY: 32,
@@ -325,10 +337,15 @@ const typeMap: Record<string, string> = {
 	CACHE_SKIP_ALLOWED: 'boolean',
 
 	IMPORT_IP_DENY_LIST: 'array',
+	IMPORT_FILE_IP_ALLOW_LIST: 'array',
 
 	FILE_METADATA_ALLOW_LIST: 'array',
 
 	GRAPHQL_INTROSPECTION: 'boolean',
+
+	QS_ARRAY_LIMIT: 'number',
+
+	QS_PARAMETER_LIMIT: 'number',
 
 	MAX_BATCH_MUTATION: 'number',
 

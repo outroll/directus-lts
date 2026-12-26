@@ -21,3 +21,20 @@ test('Returns values in array path as flattened array', () => {
 	const input = { test: [{ path: 'example' }, { falsePath: 'another' }] };
 	expect(get(input, 'test:collection.path')).toEqual(['example']);
 });
+
+test('Returns the default value when the path exceeds the maximum depth', () => {
+	const input = { email: 'user@example.com' };
+	const path = `email${'.toString'.repeat(25)}`;
+
+	expect(get(input, path, 'default value')).toBe('default value');
+});
+
+test('Resolves a path at the maximum allowed depth', () => {
+	let input: Record<string, any> = { value: 'ok' };
+
+	for (let i = 0; i < 24; i++) {
+		input = { nested: input };
+	}
+
+	expect(get(input, `${'nested.'.repeat(24)}value`)).toBe('ok');
+});

@@ -174,12 +174,20 @@ export function createSAMLAuthRouter(providerName: string) {
 		asyncHandler(async (req, res, next) => {
 			const relayState: string | undefined = req.body?.RelayState;
 
+			if (isRedirectAllowedOnLogin(relayState, providerName) === false) {
+				throw new InvalidPayloadException(`URL "${relayState}" can't be used to redirect after login`);
+			}
+
 			try {
 				const { sp, idp } = getAuthProvider(providerName) as SAMLAuthDriver;
-				const { extract } = await sp.parseLoginResponse(idp, 'post', req);
+
+				const { extract } = await sp.parseLoginResponse(idp, 'post', {
+					query: req.query as Record<string, string | undefined>,
+					body: req.body as Record<string, string | undefined>,
+				});
 
 				const authService = new AuthenticationService({ accountability: req.accountability, schema: req.schema });
-				const { accessToken, refreshToken, expires } = await authService.login(providerName, extract.attributes);
+				const { accessToken, refreshToken, expires } = await authService.login(providerName, extract.attributes ?? {});
 
 				res.locals['payload'] = {
 					data: {

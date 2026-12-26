@@ -2,10 +2,12 @@ import { FailedValidationException } from '@outroll/exceptions';
 import type { Query } from '@outroll/types';
 import { getSimpleHash, toArray } from '@outroll/utils';
 import jwt from 'jsonwebtoken';
-import { cloneDeep, isEmpty } from 'lodash-es';
+import type { Knex } from 'knex';
+import { isEmpty } from 'lodash-es';
 import { performance } from 'perf_hooks';
 import getDatabase from '../database/index.js';
 import env from '../env.js';
+import logger from '../logger.js';
 import { RecordNotUniqueException } from '../exceptions/database/record-not-unique.js';
 import { ForbiddenException, InvalidPayloadException, UnprocessableEntityException } from '../exceptions/index.js';
 import type { AbstractServiceOptions, Item, MutationOptions, PrimaryKey } from '../types/index.js';
@@ -13,6 +15,7 @@ import isUrlAllowed from '../utils/is-url-allowed.js';
 import { verifyJWT } from '../utils/jwt.js';
 import { stall } from '../utils/stall.js';
 import { Url } from '../utils/url.js';
+import { AuthorizationService } from './authorization.js';
 import { ItemsService } from './items.js';
 import { MailService } from './mail/index.js';
 import { SettingsService } from './settings.js';
@@ -310,29 +313,12 @@ export class UsersService extends ItemsService {
 			(opts || (opts = {})).preMutationException = err;
 		}
 
-		await this.knex('directus_notifications').update({ sender: null }).whereIn('sender', keys);
-
 		await super.deleteMany(keys, opts);
 		return keys;
 	}
 
-	override async deleteByQuery(query: Query, opts?: MutationOptions): Promise<PrimaryKey[]> {
-		const primaryKeyField = this.schema.collections[this.collection]!.primary;
-		const readQuery = cloneDeep(query);
-		readQuery.fields = [primaryKeyField];
-
-		// Not authenticated:
-		const itemsService = new ItemsService(this.collection, {
-			knex: this.knex,
-			schema: this.schema,
-		});
-
-		const itemsToDelete = await itemsService.readByQuery(readQuery);
-		const keys: PrimaryKey[] = itemsToDelete.map((item: Item) => item[primaryKeyField]);
-
-		if (keys.length === 0) return [];
-
-		return await this.deleteMany(keys, opts);
+	protected override async beforeDelete(keys: PrimaryKey[], trx: Knex.Transaction): Promise<void> {
+		await trx('directus_notifications').update({ sender: null }).whereIn('sender', keys);
 	}
 
 	async inviteUser(email: string | string[], role: string, url: string | null, subject?: string | null): Promise<void> {
@@ -355,19 +341,35 @@ export class UsersService extends ItemsService {
 
 		for (const email of emails) {
 			// Check if user is known
-			const user = await this.getUserByEmail(email);
+			let user = await this.getUserByEmail(email);
+			const isEmptyUser = isEmpty(user);
 
 			// Create user first to verify uniqueness if unknown
-			if (isEmpty(user)) {
+			if (isEmptyUser) {
 				await this.createOne({ email, role, status: 'invited' }, opts);
-
+				user = await this.getUserByEmail(email);
 				// For known users update role if changed
 			} else if (user.status === 'invited' && user.role !== role) {
 				await this.updateOne(user.id, { role }, opts);
+			} else if (user.status === 'invited') {
+				// Re-sending an unchanged invite writes nothing, so it has to pass the same checks before the mail goes out
+				if (this.accountability && this.accountability.admin !== true) {
+					const authorizationService = new AuthorizationService({
+						accountability: this.accountability,
+						schema: this.schema,
+						knex: this.knex,
+					});
+
+					await authorizationService.checkAccess('update', this.collection, user.id);
+				}
+
+				if (opts.preMutationException) {
+					throw opts.preMutationException;
+				}
 			}
 
 			// Send invite for new and already invited users
-			if (isEmpty(user) || user.status === 'invited') {
+			if (isEmptyUser || user.status === 'invited') {
 				const subjectLine = subject ?? "You've been invited";
 
 				await mailService.send({
@@ -412,45 +414,48 @@ export class UsersService extends ItemsService {
 		const STALL_TIME = 500;
 		const timeStart = performance.now();
 
-		const user = await this.getUserByEmail(email);
+		try {
+			if (url && isUrlAllowed(url, env['PASSWORD_RESET_URL_ALLOW_LIST']) === false) {
+				throw new InvalidPayloadException(`Url "${url}" can't be used to reset passwords.`);
+			}
 
-		if (user?.status !== 'active') {
+			const user = await this.getUserByEmail(email);
+
+			if (user?.status !== 'active') {
+				throw new ForbiddenException();
+			}
+
+			const mailService = new MailService({
+				schema: this.schema,
+				knex: this.knex,
+				accountability: this.accountability,
+			});
+
+			const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
+			const token = jwt.sign(payload, env['SECRET'] as string, { expiresIn: '1d', issuer: 'directus' });
+
+			const acceptURL = url
+				? new Url(url).setQuery('token', token).toString()
+				: new Url(env['PUBLIC_URL']).addPath('admin', 'reset-password').setQuery('token', token).toString();
+
+			const subjectLine = subject ? subject : 'Password Reset Request';
+
+			mailService
+				.send({
+					to: user.email,
+					subject: subjectLine,
+					template: {
+						name: 'password-reset',
+						data: {
+							url: acceptURL,
+							email: user.email,
+						},
+					},
+				})
+				.catch((err) => logger.warn(err, `[email] ${err}`));
+		} finally {
 			await stall(STALL_TIME, timeStart);
-			throw new ForbiddenException();
 		}
-
-		if (url && isUrlAllowed(url, env['PASSWORD_RESET_URL_ALLOW_LIST']) === false) {
-			throw new InvalidPayloadException(`Url "${url}" can't be used to reset passwords.`);
-		}
-
-		const mailService = new MailService({
-			schema: this.schema,
-			knex: this.knex,
-			accountability: this.accountability,
-		});
-
-		const payload = { email: user.email, scope: 'password-reset', hash: getSimpleHash('' + user.password) };
-		const token = jwt.sign(payload, env['SECRET'] as string, { expiresIn: '1d', issuer: 'directus' });
-
-		const acceptURL = url
-			? new Url(url).setQuery('token', token).toString()
-			: new Url(env['PUBLIC_URL']).addPath('admin', 'reset-password').setQuery('token', token).toString();
-
-		const subjectLine = subject ? subject : 'Password Reset Request';
-
-		await mailService.send({
-			to: user.email,
-			subject: subjectLine,
-			template: {
-				name: 'password-reset',
-				data: {
-					url: acceptURL,
-					email: user.email,
-				},
-			},
-		});
-
-		await stall(STALL_TIME, timeStart);
 	}
 
 	async resetPassword(token: string, password: string): Promise<void> {

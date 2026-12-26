@@ -1,7 +1,7 @@
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import env from '../env.js';
-import { ForbiddenException, InvalidCredentialsException } from '../exceptions/index.js';
+import { ForbiddenException, InvalidCredentialsException, InvalidPayloadException } from '../exceptions/index.js';
 import type {
 	AbstractServiceOptions,
 	DirectusTokenPayload,
@@ -36,6 +36,37 @@ export class SharesService extends ItemsService {
 	override async createOne(data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey> {
 		await this.authorizationService.checkAccess('share', data['collection'], data['item']);
 		return super.createOne(data, opts);
+	}
+
+	override async updateMany(keys: PrimaryKey[], data: Partial<Item>, opts?: MutationOptions): Promise<PrimaryKey[]> {
+		if ('user_created' in data) {
+			throw new InvalidPayloadException(`You can't change the "user_created" value manually`);
+		}
+
+		if ('role' in data && data['role']) {
+			const roleId = data['role']?.id ?? data['role'];
+			const role = await this.knex.select('admin_access').from('directus_roles').where({ id: roleId }).first();
+
+			if (role?.admin_access === true || role?.admin_access == 1) {
+				throw new ForbiddenException();
+			}
+		}
+
+		if (('item' in data || 'collection' in data) && this.accountability) {
+			let shares: Array<Partial<Item>> = [data];
+
+			if (!('item' in data) || !('collection' in data)) {
+				shares = await this.knex.select('collection', 'item').from('directus_shares').whereIn('id', keys);
+			}
+
+			for (const share of shares) {
+				const collection = 'collection' in data ? data['collection'] : share['collection'];
+				const item = 'item' in data ? data['item'] : share['item'];
+				await this.authorizationService.checkAccess('share', collection, item);
+			}
+		}
+
+		return super.updateMany(keys, data, opts);
 	}
 
 	async login(payload: Record<string, any>): Promise<LoginResult> {

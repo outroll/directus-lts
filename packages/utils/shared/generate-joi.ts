@@ -180,7 +180,7 @@ export function generateJoi(filter: FieldFilter | null, options?: JoiOptions): A
 			if (compareValue === null || compareValue === undefined || typeof compareValue !== 'string') {
 				schema[key] = Joi.any().equal(true);
 			} else {
-				schema[key] = getStringSchema().pattern(new RegExp(`.*${escapeRegExp(compareValue)}$`), {
+				schema[key] = getStringSchema().pattern(new RegExp(`${escapeRegExp(compareValue)}$`), {
 					name: 'ends_with',
 				});
 			}
@@ -190,7 +190,7 @@ export function generateJoi(filter: FieldFilter | null, options?: JoiOptions): A
 			if (compareValue === null || compareValue === undefined || typeof compareValue !== 'string') {
 				schema[key] = Joi.any().equal(true);
 			} else {
-				schema[key] = getStringSchema().pattern(new RegExp(`.*${escapeRegExp(compareValue)}$`), {
+				schema[key] = getStringSchema().pattern(new RegExp(`${escapeRegExp(compareValue)}$`), {
 					name: 'ends_with',
 					invert: true,
 				});
@@ -198,11 +198,14 @@ export function generateJoi(filter: FieldFilter | null, options?: JoiOptions): A
 		}
 
 		if (operator === '_in') {
-			schema[key] = getAnySchema().equal(...(compareValue as (string | number)[]));
+			const values = normalizeListCompareValue(compareValue);
+			// Empty / non-list values must not match, otherwise `_in: $CURRENT_USER.missing` can pass
+			schema[key] = values.length > 0 ? getAnySchema().equal(...values) : Joi.required().forbidden();
 		}
 
 		if (operator === '_nin') {
-			schema[key] = getAnySchema().not(...(compareValue as (string | number)[]));
+			const values = normalizeListCompareValue(compareValue);
+			schema[key] = values.length > 0 ? getAnySchema().not(...values) : getAnySchema();
 		}
 
 		if (operator === '_gt') {
@@ -306,4 +309,10 @@ export function generateJoi(filter: FieldFilter | null, options?: JoiOptions): A
 	}
 
 	return Joi.object(schema).unknown();
+}
+
+function normalizeListCompareValue(compareValue: unknown): (string | number)[] {
+	if (Array.isArray(compareValue)) return compareValue as (string | number)[];
+	if (typeof compareValue === 'string' && compareValue.length > 0) return [...compareValue];
+	return [];
 }

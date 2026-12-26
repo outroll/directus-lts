@@ -1,5 +1,5 @@
 import type { FieldFunction } from '@outroll/types';
-import { getDate, getDay, getWeek, parseISO } from 'date-fns';
+import { getWeek, parseISO } from 'date-fns';
 
 export const functions: Record<FieldFunction, (val: any) => any> = {
 	year,
@@ -30,11 +30,11 @@ function week(value: string): number {
 }
 
 function day(value: string): number {
-	return getDate(parseISO(value));
+	return parseISO(value).getUTCDate();
 }
 
 function weekday(value: string): number {
-	return getDay(parseISO(value));
+	return parseISO(value).getUTCDay();
 }
 
 function hour(value: string): number {

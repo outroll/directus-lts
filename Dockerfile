@@ -3,22 +3,23 @@
 ####################################################################################################
 ## Build Packages
 
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /directus
 
 ENV NODE_OPTIONS=--max-old-space-size=8192
 
 COPY package.json .
-RUN corepack enable && corepack prepare
+RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
 
 COPY pnpm-lock.yaml .
 RUN pnpm fetch
 COPY . .
+ENV CI=true
 RUN pnpm install --recursive --offline --frozen-lockfile
 
 RUN : \
 	&& npm_config_workspace_concurrency=1 pnpm run build \
-	&& pnpm --filter directus-lts deploy --prod dist \
+	&& pnpm --filter @outroll/directus-lts deploy --prod dist \
 	&& cd dist \
 	&& pnpm pack \
 	&& tar -zxvf *.tgz package/package.json \
@@ -30,7 +31,7 @@ RUN : \
 ####################################################################################################
 ## Create Production Image
 
-FROM node:22-alpine AS runtime
+FROM node:24-alpine AS runtime
 
 USER node
 

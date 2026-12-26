@@ -27,6 +27,7 @@ import { login } from '@/auth';
 import { RequestError } from '@/api';
 import { translateAPIError } from '@/lang';
 import { useUserStore } from '@/stores/user';
+import { getSafeAppRedirect } from '@/utils/get-safe-app-redirect';
 
 type Credentials = {
 	email: string;
@@ -115,7 +116,7 @@ export default defineComponent({
 				// Stores are hydrated after login
 				const lastPage = userStore.currentUser?.last_page;
 
-				router.push(redirectQuery || lastPage || '/content');
+				router.push(getSafeAppRedirect(redirectQuery, lastPage || '/content'));
 			} catch (err: any) {
 				if (err.response?.data?.errors?.[0]?.extensions?.code === 'INVALID_OTP' && requiresTFA.value === false) {
 					requiresTFA.value = true;
